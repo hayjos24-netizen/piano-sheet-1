@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Piano Sheet Composer</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --cream: #F5F0E8;
+    --parchment: #EDE6D3;
+    --ink: #1A1610;
+    --ink-light: #3D3628;
+    --gold: #C9A84C;
+    --gold-light: #E8C96A;
+    --staff-line: #2A2218;
+    --white-key: #FAF8F2;
+    --black-key: #1A1610;
+    --key-shadow: #8B7355;
+    --note-fill: #1A1610;
+    --red-note: #8B1A1A;
+    --blue-note: #1A3A8B;
+  }
+
+  body {
+    background: var(--cream);
+    font-family: 'Playfair Display', Georgia, serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* ── Header ── */
+  #header {
+    background: var(--ink);
+    color: var(--gold);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    height: 48px;
+    flex-shrink: 0;
+    border-bottom: 2px solid var(--gold);
+  }
+  #header h1 {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+  #header-controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .ctrl-btn {
+    background: transparent;
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 3px;
+    cursor: pointer;
+    letter-spacing: 0.05em;
+    transition: background 0.15s;
+  }
+  .ctrl-btn:hover { background: rgba(201,168,76,0.15); }
+  .ctrl-btn.active { background: var(--gold); color: var(--ink); }
+
+  /* ── Sheet music area ── */
+  #sheet-area {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: var(--parchment);
+    padding: 20px 30px 10px;
+    position: relative;
+  }
+
+  #sheet-area::before {
+    content: '';
+    position: fixed;
+    top: 48px; left: 0; right: 0;
+    height: 8px;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.12), transparent);
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  #score-title {
+    text-align: center;
+    font-size: 22px;
+    color: var(--ink);
+    font-style: italic;
+    margin-bottom: 8px;
+    font-weight: 400;
+    letter-spacing: 0.04em;
+  }
+  #score-title input {
+    background: transparent;
+    border: none;
+    border-bottom: 1px dashed rgba(26,22,16,0.3);
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: 22px;
+    color: var(--ink);
+    text-align: center;
+    outline: none;
+    width: 300px;
+    padding: 2px 4px;
+  }
+
+  /* ── Staff system ── */
+  #systems-container {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .system {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 40px;
+  }
+
+  .staff-row {
+    position: relative;
+    height: 80px;
+  }
+
+  .staff-svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  /* ── Piano keyboard ── */
+  #piano-wrapper {
+    flex-shrink: 0;
+    background: var(--ink);
+    border-top: 3px solid var(--gold);
+    padding: 12px 0 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  #piano-keyboard {
+    display: flex;
+    position: relative;
+    height: 140px;
+    width: fit-content;
+    min-width: 100%;
+    justify-content: center;
+    padding: 0 20px;
+  }
+
+  .key-white {
+    width: 28px;
+    height: 130px;
+    background: var(--white-key);
+    border: 1px solid #aaa;
+    border-top: none;
+    border-radius: 0 0 4px 4px;
+    position: relative;
+    cursor: pointer;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 5px;
+    transition: background 0.08s;
+    box-shadow: inset 0 -4px 0 rgba(139,115,85,0.4), 2px 0 0 rgba(0,0,0,0.08);
+    flex-shrink: 0;
+  }
+  .key-white:active, .key-white.pressed {
+    background: #E8E0CC;
+    box-shadow: inset 0 -1px 0 rgba(139,115,85,0.4);
+  }
+  .key-white .key-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 8px;
+    color: rgba(26,22,16,0.45);
+    line-height: 1;
+    text-align: center;
+    pointer-events: none;
+  }
+  .key-white.highlight-c .key-label {
+    color: var(--ink);
+    font-weight: 500;
+    font-size: 9px;
+  }
+
+  .key-black {
+    width: 18px;
+    height: 82px;
+    background: var(--black-key);
+    border-radius: 0 0 3px 3px;
+    position: absolute;
+    top: 0;
+    cursor: pointer;
+    z-index: 2;
+    transition: background 0.08s;
+    box-shadow: 1px 3px 0 rgba(0,0,0,0.6), inset 0 -3px 0 rgba(255,255,255,0.1);
+  }
+  .key-black:active, .key-black.pressed {
+    background: #333;
+    box-shadow: 1px 1px 0 rgba(0,0,0,0.6);
+  }
+
+  /* ── Note indicator strip ── */
+  #note-indicator {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    color: var(--gold-light);
+    text-align: center;
+    height: 22px;
+    margin-bottom: 4px;
+    letter-spacing: 0.08em;
+    transition: opacity 0.3s;
+    opacity: 0;
+  }
+  #note-indicator.show { opacity: 1; }
+
+  /* ── Octave markers ── */
+  #octave-markers {
+    display: flex;
+    justify-content: center;
+    padding: 0 20px;
+    width: fit-content;
+    min-width: 100%;
+    margin: 0 auto;
+  }
+
+  /* ── Status bar ── */
+  #statusbar {
+    background: var(--ink);
+    color: rgba(201,168,76,0.6);
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    padding: 3px 16px;
+    display: flex;
+    justify-content: space-between;
+    letter-spacing: 0.06em;
+    border-top: 1px solid rgba(201,168,76,0.2);
+    flex-shrink: 0;
+  }
+
+  /* Note color modes */
+  .note-color-default { fill: var(--ink); }
+  .note-color-voice1   { fill: #1A1610; }
+  .note-color-voice2   { fill: #8B1A1A; }
+
+  .note-head { cursor: pointer; }
+  .note-head:hover { opacity: 0.6; }
+
+  /* Ledger line */
+  .ledger { stroke: var(--staff-line); stroke-width: 1.5; }
+
+  /* Clef & time signature styling done in SVG */
+</style>
+</head>
+<body>
+
+<!-- ── HEADER ── -->
+<div id="header">
+  <h1>♩ Piano Sheet Composer</h1>
+  <div id="header-controls">
+    <select id="clef-select" class="ctrl-btn" style="padding:4px 6px;">
+      <option value="treble">Treble Clef</option>
+      <option value="bass">Bass Clef</option>
+      <option value="grand">Grand Staff</option>
+    </select>
+    <button class="ctrl-btn" id="btn-undo">↩ Undo</button>
+    <button class="ctrl-btn" id="btn-clear">✕ Clear</button>
+    <button class="ctrl-btn" id="btn-export">⬇ Export SVG</button>
+    <label style="color:var(--gold);font-family:'DM Mono',monospace;font-size:11px;display:flex;align-items:center;gap:4px;">
+      <input type="checkbox" id="chk-audio" checked> Audio
+    </label>
+  </div>
+</div>
+
+<!-- ── SHEET MUSIC ── -->
+<div id="sheet-area">
+  <div id="score-title"><input type="text" value="Untitled Composition" id="title-input" /></div>
+  <div id="systems-container"></div>
+</div>
+
+<!-- ── PIANO ── -->
+<div id="piano-wrapper">
+  <div id="note-indicator">—</div>
+  <div id="piano-keyboard"></div>
+</div>
+
+<!-- ── STATUS ── -->
+<div id="statusbar">
+  <span id="status-left">Click a key to place a note on the staff</span>
+  <span id="status-right">Notes: 0 | Bars: 1</span>
+</div>
+
+<script>
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+//  CONSTANTS & STATE
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const NS = 'http://www.w3.org/2000/svg';
+
+// 88 keys: A0 to C8
+// White key notes in order
+const WHITE_NOTES = ['C','D','E','F','G','A','B'];
+const ALL_NOTES   = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+
+// Build 88-key list
+function buildKeys() {
+  const keys = [];
+  // 88 keys: A0=MIDI 21 to C8=MIDI 108
+  for (let midi = 21; midi <= 108; midi++) {
+    const noteName = ALL_NOTES[midi % 12];
+    const octave   = Math.floor(midi / 12) - 1;
+    const isBlack  = noteName.includes('#');
+    keys.push({ midi, noteName, octave, isBlack, label: noteName + octave });
+  }
+  return keys;
+}
+const KEYS = buildKeys();
+
+// Staff layout constants (treble)
+const STAFF = {
+  lineSpacing: 8,   // px between staff lines
+  lineCount: 5,
+  topLine: 20,      // y of top staff line in staff SVG
+};
+
+// MIDI → staff position (steps above middle C for treble)
+// C4 = middle C = sits on ledger line below treble staff
+// Position 0 = bottom line of treble staff (E4)
+// Each step up = half a lineSpacing
+function midiToStaffPos(midi, clef) {
+  // Returns { steps, accidental }
+  // steps: number of note positions from bottom line of staff
+  // bottom line treble = E4 (midi 64)
+  // bottom line bass   = G2 (midi 43)
+  const bottomLineMidi = clef === 'bass' ? 43 : 64; // G2 or E4
+  const noteOrder = [0,0,1,1,2,3,3,4,4,5,5,6]; // C=0,D=1,E=2,F=3,G=4,A=5,B=6
+  
+  function midiToSteps(m) {
+    const octave = Math.floor(m/12)-1;
+    const note   = m % 12;
+    return octave*7 + noteOrder[note];
+  }
+  const bottomSteps = midiToSteps(bottomLineMidi);
+  const noteSteps   = midiToSteps(midi);
+  const steps       = noteSteps - bottomSteps; // steps above bottom line
+  const accidental  = ALL_NOTES[midi%12].includes('#') ? '#' : null;
+  return { steps, accidental };
+}
+
+// Convert steps to y coordinate within staff SVG
+function stepsToY(steps) {
+  // bottom line = y of line 4 (0-indexed from top)
+  const bottomLineY = STAFF.topLine + 4 * STAFF.lineSpacing;
+  // each step = lineSpacing/2
+  return bottomLineY - steps * (STAFF.lineSpacing / 2);
+}
+
+// ── Application State
+const state = {
+  clef: 'treble',
+  notes: [],       // { midi, noteName, octave, x, systemIdx, barIdx }
+  noteCounter: 0,
+  audioEnabled: true,
+  noteColors: ['#1A1610','#8B1A1A','#1A3A8B'],
+  colorIdx: 0,
+};
+
+// Audio context
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playNote(midi) {
+  if (!state.audioEnabled) return;
+  try {
+    const ctx  = getAudioCtx();
+    const freq = 440 * Math.pow(2, (midi - 69) / 12);
+    const osc  = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'triangle';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.4, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.2);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 1.2);
+  } catch(e) {}
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+//  PIANO KEYBOARD BUILD
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function buildKeyboard() {
+  const keyboard = document.getElementById('piano-keyboard');
+  keyboard.innerHTML = '';
+  
+  const KEY_W = 28; // white key width
+  const KEY_B = 18; // black key width
+  
+  let whiteX = 0;
+  const whiteKeys = KEYS.filter(k => !k.isBlack);
+  
+  // We need to track white key positions to place black keys
+  const whitePositions = {};
+  whiteKeys.forEach((k, i) => {
+    whitePositions[k.midi] = i * KEY_W;
+  });
+  
+  // Render white keys first
+  whiteKeys.forEach((k, i) => {
+    const el = document.createElement('div');
+    el.className = 'key-white' + (k.noteName === 'C' ? ' highlight-c' : '');
+    el.dataset.midi = k.midi;
+    el.style.left = (i * KEY_W) + 'px';
+    el.style.position = 'absolute';
+    
+    const label = document.createElement('span');
+    label.className = 'key-label';
+    label.textContent = k.noteName === 'C' ? 'C'+k.octave : k.noteName;
+    el.appendChild(label);
+    
+    el.addEventListener('mousedown', () => handleKeyPress(k));
+    el.addEventListener('touchstart', (e) => { e.preventDefault(); handleKeyPress(k); }, { passive: false });
+    keyboard.appendChild(el);
+  });
+  
+  // Set keyboard width
+  keyboard.style.width = (whiteKeys.length * KEY_W + 40) + 'px';
+  
+  // Render black keys
+  KEYS.filter(k => k.isBlack).forEach(k => {
+    // Find adjacent white keys
+    const prevWhite = KEYS.filter(wk => !wk.isBlack && wk.midi < k.midi).slice(-1)[0];
+    if (!prevWhite) return;
+    const prevIdx = whiteKeys.findIndex(w => w.midi === prevWhite.midi);
+    if (prevIdx < 0) return;
+    
+    const el = document.createElement('div');
+    el.className = 'key-black';
+    el.dataset.midi = k.midi;
+    const leftPos = prevIdx * KEY_W + KEY_W - KEY_B/2;
+    el.style.left = leftPos + 'px';
+    
+    el.addEventListener('mousedown', () => handleKeyPress(k));
+    el.addEventListener('touchstart', (e) => { e.preventDefault(); handleKeyPress(k); }, { passive: false });
+    keyboard.appendChild(el);
+  });
+  
+  // Center scroll to C4
+  const c4 = KEYS.find(k => k.midi === 60);
+  if (c4) {
+    const c4WhiteIdx = whiteKeys.findIndex(w => w.midi === 60);
+    const wrapper = document.getElementById('piano-wrapper');
+    setTimeout(() => {
+      const scrollTo = c4WhiteIdx * KEY_W - wrapper.clientWidth/2 + 4*KEY_W;
+      wrapper.scrollLeft = Math.max(0, scrollTo);
+    }, 50);
+  }
+}
+
+// Flash key animation
+function flashKey(midi) {
+  const el = document.querySelector(`[data-midi="${midi}"]`);
+  if (!el) return;
+  el.classList.add('pressed');
+  setTimeout(() => el.classList.remove('pressed'), 200);
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+//  SHEET MUSIC RENDERING
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+// SVG dimensions per staff
+const STAFF_SVG_HEIGHT = 80;
+const NOTES_PER_STAFF  = 16;  // notes before wrapping to new line
+const NOTES_START_X    = 90;  // x where notes begin (after clef/time)
+const NOTE_SPACING     = 42;  // horizontal spacing between notes
+
+let systemSVGs = [];  // array of { trebleSVG, bassSVG (if grand) }
+
+function getSystemCount() {
+  return Math.ceil(Math.max(1, (state.notes.length + 1) / NOTES_PER_STAFF));
+}
+
+function getNoteSystem(noteIdx) {
+  return Math.floor(noteIdx / NOTES_PER_STAFF);
+}
+
+function getNoteXInSystem(noteIdx) {
+  const posInSystem = noteIdx % NOTES_PER_STAFF;
+  return NOTES_START_X + posInSystem * NOTE_SPACING;
+}
+
+function createStaffSVG(clefType, systemIdx) {
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 900 80`);
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  svg.style.width = '100%';
+  svg.style.height = STAFF_SVG_HEIGHT + 'px';
+  svg.style.display = 'block';
+  svg.style.overflow = 'visible';
+
+  // Staff lines
+  for (let i = 0; i < 5; i++) {
+    const y = STAFF.topLine + i * STAFF.lineSpacing;
+    const line = document.createElementNS(NS, 'line');
+    line.setAttribute('x1', '20');
+    line.setAttribute('x2', '880');
+    line.setAttribute('y1', y);
+    line.setAttribute('y2', y);
+    line.setAttribute('stroke', 'var(--staff-line)');
+    line.setAttribute('stroke-width', '1');
+    svg.appendChild(line);
+  }
+
+  // Bar line at end
+  const barEnd = document.createElementNS(NS, 'line');
+  barEnd.setAttribute('x1', '880'); barEnd.setAttribute('x2', '880');
+  barEnd.setAttribute('y1', STAFF.topLine); barEnd.setAttribute('y2', STAFF.topLine + 4*STAFF.lineSpacing);
+  barEnd.setAttribute('stroke', 'var(--staff-line)'); barEnd.setAttribute('stroke-width', '1.5');
+  svg.appendChild(barEnd);
+
+  // Opening bar line
+  const barStart = document.createElementNS(NS, 'line');
+  barStart.setAttribute('x1', '20'); barStart.setAttribute('x2', '20');
+  barStart.setAttribute('y1', STAFF.topLine); barStart.setAttribute('y2', STAFF.topLine + 4*STAFF.lineSpacing);
+  barStart.setAttribute('stroke', 'var(--staff-line)'); barStart.setAttribute('stroke-width', '1.5');
+  svg.appendChild(barStart);
+
+  // Clef symbol
+  drawClef(svg, clefType);
+
+  return svg;
+}
+
+function drawClef(svg, clefType) {
+  // Draw clef using text path (unicode music symbols)
+  const clefText = document.createElementNS(NS, 'text');
+  if (clefType === 'treble') {
+    clefText.setAttribute('x', '26');
+    clefText.setAttribute('y', '65'); // position so G line (2nd from bottom) is correct
+    clefText.setAttribute('font-size', '72');
+    clefText.textContent = '𝄞';
+  } else {
+    clefText.setAttribute('x', '24');
+    clefText.setAttribute('y', '46');
+    clefText.setAttribute('font-size', '46');
+    clefText.textContent = '𝄢';
+  }
+  clefText.setAttribute('fill', 'var(--staff-line)');
+  clefText.setAttribute('font-family', 'serif');
+  svg.appendChild(clefText);
+
+  // Time signature (4/4)
+  const ts4top = document.createElementNS(NS, 'text');
+  ts4top.setAttribute('x', '68'); ts4top.setAttribute('y', '40');
+  ts4top.setAttribute('font-size', '20'); ts4top.setAttribute('font-weight', '700');
+  ts4top.setAttribute('font-family', 'serif'); ts4top.setAttribute('fill', 'var(--staff-line)');
+  ts4top.textContent = '4';
+  svg.appendChild(ts4top);
+
+  const ts4bot = document.createElementNS(NS, 'text');
+  ts4bot.setAttribute('x', '68'); ts4bot.setAttribute('y', '56');
+  ts4bot.setAttribute('font-size', '20'); ts4bot.setAttribute('font-weight', '700');
+  ts4bot.setAttribute('font-family', 'serif'); ts4bot.setAttribute('fill', 'var(--staff-line)');
+  ts4bot.textContent = '4';
+  svg.appendChild(ts4bot);
+}
+
+function renderAllSystems() {
+  const container = document.getElementById('systems-container');
+  container.innerHTML = '';
+  systemSVGs = [];
+
+  const numSystems = getSystemCount();
+  const clef = state.clef;
+  const isGrand = clef === 'grand';
+
+  for (let s = 0; s < numSystems; s++) {
+    const system = document.createElement('div');
+    system.className = 'system';
+
+    const trebleClef = isGrand ? 'treble' : clef;
+    const trebleSVG = createStaffSVG(trebleClef, s);
+    trebleSVG.dataset.staffType = 'treble';
+    trebleSVG.dataset.system = s;
+
+    const trebleRow = document.createElement('div');
+    trebleRow.className = 'staff-row';
+    trebleRow.appendChild(trebleSVG);
+    system.appendChild(trebleRow);
+
+    let bassSVG = null;
+    if (isGrand) {
+      bassSVG = createStaffSVG('bass', s);
+      bassSVG.dataset.staffType = 'bass';
+      bassSVG.dataset.system = s;
+
+      // Brace connector
+      // (simplified: just a bracket)
+      const bassRow = document.createElement('div');
+      bassRow.className = 'staff-row';
+      bassRow.style.marginTop = '20px';
+      bassRow.appendChild(bassSVG);
+      system.appendChild(bassRow);
+    }
+
+    systemSVGs.push({ treble: trebleSVG, bass: bassSVG });
+    container.appendChild(system);
+  }
+
+  // Now draw all notes
+  state.notes.forEach((n, idx) => drawNoteOnSVG(n, idx));
+
+  updateStatus();
+}
+
+function drawNoteOnSVG(noteData, noteIdx) {
+  const sysIdx = getNoteSystem(noteIdx);
+  const svgData = systemSVGs[sysIdx];
+  if (!svgData) return;
+
+  const { midi, color } = noteData;
+  const isGrand = state.clef === 'grand';
+  
+  // Determine which staff to use
+  let targetClef, targetSVG;
+  if (isGrand) {
+    // C4 and above → treble, below → bass
+    targetClef = midi >= 60 ? 'treble' : 'bass';
+    targetSVG = targetClef === 'treble' ? svgData.treble : svgData.bass;
+  } else {
+    targetClef = state.clef;
+    targetSVG = svgData.treble;
+  }
+
+  const x = getNoteXInSystem(noteIdx);
+  const { steps, accidental } = midiToStaffPos(midi, targetClef);
+  const y = stepsToY(steps);
+
+  // Group
+  const g = document.createElementNS(NS, 'g');
+  g.dataset.noteIdx = noteIdx;
+  g.classList.add('note-head');
+  g.addEventListener('click', () => removeNote(noteIdx));
+  g.setAttribute('title', noteData.label);
+
+  // Ledger lines
+  const staffTop = STAFF.topLine;
+  const staffBot = STAFF.topLine + 4 * STAFF.lineSpacing;
+  const halfSpace = STAFF.lineSpacing / 2;
+
+  // Above staff
+  if (y < staffTop) {
+    let ly = staffTop - halfSpace;
+    while (ly >= y - halfSpace/2) {
+      if (Math.abs(ly - Math.round(ly/STAFF.lineSpacing)*STAFF.lineSpacing - staffTop % STAFF.lineSpacing) < 1 || true) {
+        // only on integer steps from staff
+        const diff = staffTop - ly;
+        if (diff % STAFF.lineSpacing === 0 || diff % halfSpace === 0) {
+          const ll = document.createElementNS(NS, 'line');
+          ll.setAttribute('x1', x-8); ll.setAttribute('x2', x+8);
+          ll.setAttribute('y1', ly); ll.setAttribute('y2', ly);
+          ll.setAttribute('stroke', 'var(--staff-line)'); ll.setAttribute('stroke-width', '1.2');
+          g.appendChild(ll);
+        }
+      }
+      ly -= halfSpace;
+    }
+  }
+  // Below staff
+  if (y > staffBot) {
+    let ly = staffBot + halfSpace;
+    while (ly <= y + halfSpace/2) {
+      const diff = ly - staffBot;
+      if (diff % halfSpace === 0) {
+        const ll = document.createElementNS(NS, 'line');
+        ll.setAttribute('x1', x-8); ll.setAttribute('x2', x+8);
+        ll.setAttribute('y1', ly); ll.setAttribute('y2', ly);
+        ll.setAttribute('stroke', 'var(--staff-line)'); ll.setAttribute('stroke-width', '1.2');
+        g.appendChild(ll);
+      }
+      ly += halfSpace;
+    }
+  }
+
+  // Accidental
+  if (accidental) {
+    const acc = document.createElementNS(NS, 'text');
+    acc.setAttribute('x', x - 14);
+    acc.setAttribute('y', y + 4);
+    acc.setAttribute('font-size', '16');
+    acc.setAttribute('font-family', 'serif');
+    acc.setAttribute('fill', color || 'var(--note-fill)');
+    acc.textContent = '♯';
+    g.appendChild(acc);
+  }
+
+  // Note head (filled ellipse = quarter note)
+  const ellipse = document.createElementNS(NS, 'ellipse');
+  ellipse.setAttribute('cx', x);
+  ellipse.setAttribute('cy', y);
+  ellipse.setAttribute('rx', '6');
+  ellipse.setAttribute('ry', '4.5');
+  ellipse.setAttribute('fill', color || 'var(--note-fill)');
+  ellipse.setAttribute('transform', `rotate(-15, ${x}, ${y})`);
+  g.appendChild(ellipse);
+
+  // Stem
+  const stemDir = steps >= 4 ? -1 : 1; // up if note is on or above middle line
+  const stemX = stemDir === 1 ? x + 5.5 : x - 5.5;
+  const stemY1 = y;
+  const stemY2 = y + stemDir * 30;
+  const stem = document.createElementNS(NS, 'line');
+  stem.setAttribute('x1', stemX); stem.setAttribute('x2', stemX);
+  stem.setAttribute('y1', stemY1); stem.setAttribute('y2', stemY2);
+  stem.setAttribute('stroke', color || 'var(--note-fill)');
+  stem.setAttribute('stroke-width', '1.5');
+  g.appendChild(stem);
+
+  // Note label below/above
+  const lbl = document.createElementNS(NS, 'text');
+  lbl.setAttribute('x', x);
+  lbl.setAttribute('y', y + (stemDir === -1 ? 48 : -36));
+  lbl.setAttribute('text-anchor', 'middle');
+  lbl.setAttribute('font-size', '9');
+  lbl.setAttribute('font-family', "'DM Mono', monospace");
+  lbl.setAttribute('fill', color || 'var(--note-fill)');
+  lbl.setAttribute('opacity', '0.55');
+  lbl.textContent = noteData.label;
+  g.appendChild(lbl);
+
+  targetSVG.appendChild(g);
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+//  NOTE MANAGEMENT
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function handleKeyPress(keyData) {
+  const { midi, noteName, octave } = keyData;
+  playNote(midi);
+  flashKey(midi);
+
+  // Show note indicator
+  const indicator = document.getElementById('note-indicator');
+  const noteDisplay = noteName + octave;
+  indicator.textContent = noteDisplay;
+  indicator.classList.add('show');
+  clearTimeout(indicator._timer);
+  indicator._timer = setTimeout(() => indicator.classList.remove('show'), 1500);
+
+  // Add note to state
+  const noteIdx = state.notes.length;
+  const color = state.noteColors[state.colorIdx % state.noteColors.length];
+  
+  state.notes.push({
+    midi, noteName, octave,
+    label: noteDisplay,
+    color,
+    timestamp: Date.now(),
+  });
+
+  // Re-render (check if we need a new system)
+  const prevSystems = systemSVGs.length;
+  const newSystems  = getSystemCount();
+
+  if (newSystems > prevSystems) {
+    renderAllSystems();
+  } else {
+    // Just draw the new note
+    drawNoteOnSVG(state.notes[noteIdx], noteIdx);
+    updateStatus();
+  }
+
+  // Scroll sheet to bottom if new system added
+  const sheetArea = document.getElementById('sheet-area');
+  setTimeout(() => sheetArea.scrollTop = sheetArea.scrollHeight, 50);
+}
+
+function removeNote(idx) {
+  state.notes.splice(idx, 1);
+  renderAllSystems();
+}
+
+function undo() {
+  if (state.notes.length === 0) return;
+  state.notes.pop();
+  renderAllSystems();
+}
+
+function clearAll() {
+  if (state.notes.length === 0) return;
+  if (!confirm('Clear all notes?')) return;
+  state.notes = [];
+  renderAllSystems();
+}
+
+function updateStatus() {
+  const count = state.notes.length;
+  const systems = getSystemCount();
+  document.getElementById('status-right').textContent = `Notes: ${count} | Systems: ${systems}`;
+  document.getElementById('status-left').textContent =
+    count === 0 ? 'Click a key to place a note on the staff' : `Last: ${state.notes[count-1].label} — Click a note to remove it`;
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+//  EXPORT
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function exportSVG() {
+  const container = document.getElementById('systems-container');
+  const title = document.getElementById('title-input').value;
+
+  // Gather all SVGs
+  const svgEls = container.querySelectorAll('svg');
+  if (svgEls.length === 0) return;
+
+  const padding = 40;
+  const svgWidth = 900;
+  const titleHeight = 50;
+  const staffGap = 20;
+  let totalHeight = titleHeight + padding;
+
+  const systemDatas = [];
+  let prevSystem = -1;
+  svgEls.forEach((svg) => {
+    const sysIdx = parseInt(svg.dataset.system);
+    if (sysIdx !== prevSystem) {
+      systemDatas.push({ svgs: [svg], y: totalHeight });
+      totalHeight += STAFF_SVG_HEIGHT;
+      prevSystem = sysIdx;
+    } else {
+      systemDatas[systemDatas.length-1].svgs.push(svg);
+      totalHeight += STAFF_SVG_HEIGHT + staffGap;
+    }
+    if (sysIdx !== prevSystem) totalHeight += 40;
+  });
+  totalHeight += padding;
+
+  let combined = `<svg xmlns="${NS}" viewBox="0 0 ${svgWidth} ${totalHeight}" width="${svgWidth}" height="${totalHeight}">`;
+  combined += `<rect width="${svgWidth}" height="${totalHeight}" fill="#F5F0E8"/>`;
+  combined += `<text x="${svgWidth/2}" y="${titleHeight}" text-anchor="middle" font-size="24" font-family="Georgia,serif" font-style="italic" fill="#1A1610">${title}</text>`;
+
+  let curY = titleHeight + padding;
+  svgEls.forEach((svg) => {
+    const inner = svg.innerHTML;
+    combined += `<g transform="translate(0,${curY})">${inner}</g>`;
+    curY += STAFF_SVG_HEIGHT + 20;
+  });
+
+  combined += '</svg>';
+
+  const blob = new Blob([combined], { type: 'image/svg+xml' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (title || 'composition') + '.svg';
+  a.click();
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+//  EVENT LISTENERS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+document.getElementById('btn-undo').addEventListener('click', undo);
+document.getElementById('btn-clear').addEventListener('click', clearAll);
+document.getElementById('btn-export').addEventListener('click', exportSVG);
+
+document.getElementById('clef-select').addEventListener('change', (e) => {
+  state.clef = e.target.value;
+  renderAllSystems();
+});
+
+document.getElementById('chk-audio').addEventListener('change', (e) => {
+  state.audioEnabled = e.target.checked;
+});
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); }
+});
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+//  INIT
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+buildKeyboard();
+renderAllSystems();
+</script>
+</body>
+</html>
